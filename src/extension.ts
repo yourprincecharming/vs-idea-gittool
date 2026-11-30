@@ -3,7 +3,8 @@ import { Ctx } from './context';
 import { openDiffSource } from './host/diffSource';
 import { setGitPath } from './git/exec';
 import { RepositoryManager } from './git/manager';
-import { GIT_SCHEME, GitContentProvider, registerDiffCountStatus } from './host/gitContent';
+import { registerDiffCountStatus } from './host/diffPosition';
+import { GIT_SCHEME, GitContentProvider } from './host/gitContent';
 import { getOutputChannel } from './host/output';
 import { initWebviewHost, showError } from './host/webviewHost';
 import { FEATURES } from './features';
@@ -14,6 +15,8 @@ export async function activate(extension: vscode.ExtensionContext) {
   initWebviewHost(extension);
   const cfg = () => vscode.workspace.getConfiguration('ideagittool');
   initLanguage(extension);
+  const ver = extension.extension.packageJSON?.version ?? '?';
+  getOutputChannel().appendLine(`IdeaGitTool ${ver} activated`);
   setGitPath(cfg().get<string>('gitPath'));
   vscode.workspace.onDidChangeConfiguration(e => {
     if (e.affectsConfiguration('ideagittool.gitPath')) setGitPath(cfg().get<string>('gitPath'));

@@ -5,6 +5,20 @@
       "title": "Jump to Source from Diff",
       "category": "IdeaGitTool",
       "enablement": "isInDiffEditor || inDiffEditor || inMultiDiffEditor || textCompareEditorActive || activeEditor == multiDiffEditor"
+    },
+    {
+      "command": "ideagittool.diff.nextChange",
+      "title": "Next Difference",
+      "category": "IdeaGitTool",
+      "icon": "$(arrow-down)",
+      "enablement": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
+    },
+    {
+      "command": "ideagittool.diff.previousChange",
+      "title": "Previous Difference",
+      "category": "IdeaGitTool",
+      "icon": "$(arrow-up)",
+      "enablement": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
     }
   ],
   "keybindings": [
@@ -12,6 +26,16 @@
       "command": "ideagittool.diff.openSource",
       "key": "f4",
       "when": "editorTextFocus && (isInDiffEditor || inDiffEditor || inMultiDiffEditor || activeEditor == multiDiffEditor)"
+    },
+    {
+      "command": "ideagittool.diff.nextChange",
+      "key": "f7",
+      "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
+    },
+    {
+      "command": "ideagittool.diff.previousChange",
+      "key": "shift+f7",
+      "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
     }
   ],
   "menus": {
@@ -20,6 +44,18 @@
         "command": "ideagittool.diff.openSource",
         "when": "isInDiffEditor || inDiffEditor || inMultiDiffEditor || activeEditor == multiDiffEditor",
         "group": "navigation@1"
+      }
+    ],
+    "editor/title": [
+      {
+        "command": "ideagittool.diff.previousChange",
+        "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive",
+        "group": "navigation@8"
+      },
+      {
+        "command": "ideagittool.diff.nextChange",
+        "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive",
+        "group": "navigation@10"
       }
     ]
   }

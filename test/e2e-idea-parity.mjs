@@ -1,6 +1,6 @@
 /**
- * Windows-friendly E2E: verifies IDEA Git menu commands are registered and the main flows work
- * (Show Diff with difference count, Show Current Revision, exclude, stash, branches).
+ * Windows-friendly E2E: verifies IDEA Git menu commands and the full diff-count chain
+ * (Show Diff local + Log commit file open). Difference count in the tab title is REQUIRED.
  *
  *   $env:VSCODE_EXECUTABLE_PATH='D:\Microsoft VS Code\Code.exe'
  *   $env:E2E_THEME='none'
@@ -24,7 +24,7 @@ function check(cond, message) {
 }
 
 function git(cwd, args) {
-  return execSync(`git ${args}`, { cwd, env, encoding: 'utf8' });
+  return execSync(`git ${args}`, { cwd, env, encoding: 'utf8' }).trim();
 }
 
 export function createWorkspace() {
@@ -38,14 +38,18 @@ export function createWorkspace() {
   fs.writeFileSync(path.join(dir, 'src', 'file1.ts'), 'console.log(0)\n');
   git(dir, 'add -A');
   git(dir, 'commit -qm init');
-  fs.writeFileSync(path.join(dir, 'README.md'), 'readme\nedit\n');
-  fs.writeFileSync(path.join(dir, 'src', 'file1.ts'), 'console.log(1)\n');
+  // Second commit touches only README.md so Log → Show Diff uses openChangeDiff (single file).
+  fs.writeFileSync(path.join(dir, 'README.md'), 'readme\nrelease notes\n');
+  git(dir, 'add -A');
+  git(dir, 'commit -qm "Release notes"');
+  // Dirty worktree for Show Diff (HEAD↔Local).
+  fs.writeFileSync(path.join(dir, 'README.md'), 'readme\nrelease notes\nlocal edit\n');
   fs.writeFileSync(path.join(dir, 'notes.txt'), 'untracked\n');
   return dir;
 }
 
 export const settings = {
-  'ideagittool.log.openOnStartup': false,
+  'ideagittool.log.openOnStartup': true,
   'ideagittool.intellijShortcuts': true,
 };
 
@@ -98,6 +102,11 @@ async function assertCommandExists(window, sleep, query, needle) {
 }
 
 async function tabTitles(window) {
+  // Prefer aria-label — it keeps the full preferredName (incl. "N differences").
+  const fromAria = (await window
+    .$$eval('.tabs-container .tab', els => els.map(e => (e.getAttribute('aria-label') ?? '').replace(/, preview$/, '').trim()).filter(Boolean))
+    .catch(() => []));
+  if (fromAria.length) return fromAria;
   const sels = ['.tabs-container .tab .label-name', '.tabs-container .tab .tab-label', '.tabs-container .tab'];
   for (const s of sels) {
     const texts = (await window.locator(s).allTextContents().catch(() => [])).map(t => t.trim()).filter(Boolean);
@@ -106,9 +115,44 @@ async function tabTitles(window) {
   return [];
 }
 
+/** Hard-require a tab whose title includes both the file name and a difference count/position. */
+async function assertDiffCountInTab(window, sleep, fileNeedle, label) {
+  let tabs = [];
+  for (let i = 0; i < 12; i++) {
+    await sleep(500);
+    tabs = await tabTitles(window);
+    const hit = tabs.find(t => new RegExp(fileNeedle, 'i').test(t) && (/\d+\s*\/\s*\d+/.test(t) || /difference/i.test(t)));
+    if (hit) {
+      check(true, `${label}: diff tab shows difference count/position (${hit})`);
+      return hit;
+    }
+  }
+  throw new Error(`${label}: expected a tab with "${fileNeedle}" AND (N/M or difference), got ${JSON.stringify(tabs)}`);
+}
+
+async function assertDiffCountInStatusBar(window, label) {
+  const status = await window.locator('.part.statusbar').innerText().catch(() => '');
+  // Live position from IdeaGitTool status item (e.g. "IdeaGit 1/6").
+  check(/IdeaGit\s+\d+\s*\/\s*\d+/i.test(status) || /\d+\s*\/\s*\d+/i.test(status), `${label}: status bar shows IdeaGit c/t (status=${JSON.stringify(status.slice(0, 200))})`);
+}
+
+async function findLogFrame(window, sleep) {
+  for (let i = 0; i < 40; i++) {
+    for (const f of window.frames()) {
+      if (await f.$('.log-row').catch(() => null)) return f;
+    }
+    await sleep(250);
+  }
+  throw new Error('log webview with .log-row not found');
+}
+
 export async function run({ window, shot, sleep, workspace }) {
   await sleep(5000);
   await shot('idea-parity-start');
+
+  // Wait for startup log (needed for commit↔parent path).
+  const log = await findLogFrame(window, sleep);
+  check(true, 'startup log available');
 
   // Editor-dependent commands need an open file first.
   await openFile(window, sleep, 'README.md');
@@ -141,19 +185,38 @@ export async function run({ window, shot, sleep, workspace }) {
   for (const [q, n] of commands) await assertCommandExists(window, sleep, q, n);
   await shot('idea-parity-commands');
 
-  // 2) Show Diff — tab title should include difference count.
+  // 2) Show Diff (HEAD↔WORKTREE) — tab title AND status bar MUST include difference count.
+  await openFile(window, sleep, 'README.md');
   await palette(window, sleep, 'IdeaGitTool: Show Diff');
-  await sleep(2500);
-  const tabs = await tabTitles(window);
-  const diffTab = tabs.find(t => /README/i.test(t) && /difference/i.test(t));
-  check(!!diffTab || tabs.some(t => /README/i.test(t)), `diff editor opened (tabs=${JSON.stringify(tabs)})`);
-  if (diffTab) check(/difference/i.test(diffTab), `diff tab shows difference count: ${diffTab}`);
-  // Status bar may also show the count.
-  const status = await window.locator('.part.statusbar').innerText().catch(() => '');
-  if (/difference/i.test(status)) check(true, `status bar shows difference count`);
-  await shot('idea-parity-diff');
+  await assertDiffCountInTab(window, sleep, 'README', 'Show Diff (local)');
+  await assertDiffCountInStatusBar(window, 'Show Diff (local)');
+  await shot('idea-parity-diff-local');
 
-  // 3) Show Current Revision.
+  // 3) Log → select commit → open file diff (commit↔parent, both git URIs) — the path that previously shipped without a count.
+  await window.click('.part.statusbar', { position: { x: 400, y: 8 } }).catch(() => undefined);
+  await sleep(200);
+  // Focus the log tab if needed.
+  const logTab = window.locator('.tabs-container .tab').filter({ hasText: /Log|Git/i }).first();
+  if (await logTab.count().catch(() => 0)) {
+    await logTab.click().catch(() => undefined);
+    await sleep(800);
+  }
+  const logFrame = await findLogFrame(window, sleep);
+  const releaseRow = logFrame.locator('.log-row').filter({ hasText: /Release notes/i }).first();
+  check(await releaseRow.count().catch(() => 0), 'Release notes commit visible in log');
+  await releaseRow.click();
+  await sleep(1500);
+  // Single-file commit: right-panel Show Diff → openChangeDiff (commit↔parent, both git URIs).
+  const readmeChange = logFrame.locator('.tree-row').filter({ hasText: /README\.md/i }).first();
+  check(await readmeChange.count().catch(() => 0), 'README.md listed in commit changes');
+  const showDiffBtn = logFrame.locator('.action-button[aria-label="Show Diff"]').first();
+  check(await showDiffBtn.count().catch(() => 0), 'Show Diff button in changes toolbar');
+  await showDiffBtn.click({ force: true });
+  await assertDiffCountInTab(window, sleep, 'README', 'Log commit file diff');
+  await assertDiffCountInStatusBar(window, 'Log commit file diff');
+  await shot('idea-parity-diff-log');
+
+  // 4) Show Current Revision.
   await openFile(window, sleep, 'README.md');
   await palette(window, sleep, 'IdeaGitTool: Show Current Revision');
   await sleep(2000);
@@ -161,7 +224,7 @@ export async function run({ window, shot, sleep, workspace }) {
   check(tabs2.some(t => /README/i.test(t)), `Show Current Revision opened README (tabs=${JSON.stringify(tabs2)})`);
   await shot('idea-parity-current-revision');
 
-  // 4) .git/info/exclude for notes.txt
+  // 5) .git/info/exclude for notes.txt
   await openFile(window, sleep, 'notes.txt');
   await palette(window, sleep, 'IdeaGitTool: .git/info/exclude');
   await sleep(2000);
@@ -170,7 +233,7 @@ export async function run({ window, shot, sleep, workspace }) {
   const exclude = fs.readFileSync(excludePath, 'utf8');
   check(/notes\.txt/.test(exclude), `.git/info/exclude contains notes.txt (${JSON.stringify(exclude)})`);
 
-  // 5) Branches tab
+  // 6) Branches tab
   await palette(window, sleep, 'IdeaGitTool: Branches');
   await sleep(3000);
   let branchesOk = false;
@@ -184,7 +247,7 @@ export async function run({ window, shot, sleep, workspace }) {
   check(branchesOk, 'Branches tab / popup content visible');
   await shot('idea-parity-branches');
 
-  // 6) Stash dialog
+  // 7) Stash dialog
   await palette(window, sleep, 'IdeaGitTool: Stash Changes');
   await sleep(2500);
   let stashOk = false;

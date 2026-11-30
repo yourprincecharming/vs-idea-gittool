@@ -1,11 +1,20 @@
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { translate } from '../shared/l10n';
+import { git } from '../git/exec';
 import { RepositoryManager } from '../git/manager';
-import { diffLines, splitLines } from '../shared/lineDiff';
+import { DiffBlock, diffLines, splitLines } from '../shared/lineDiff';
 import { Change } from '../shared/types';
 
 export const GIT_SCHEME = 'ideagittool-git';
+
+/** Optional hook so diffPosition can track opens without a circular import. */
+type DiffOpenHook = (left: vscode.Uri, right: vscode.Uri, blocks: DiffBlock[] | undefined) => void;
+let diffOpenHook: DiffOpenHook | undefined;
+export function setDiffOpenHook(hook: DiffOpenHook | undefined) {
+  diffOpenHook = hook;
+}
 
 /** Special revisions understood by the content provider. */
 export const REV_EMPTY = '~empty';
@@ -26,7 +35,11 @@ export function toGitUri(root: string, relPath: string, ref: string, sourcePath?
 }
 
 export function fromGitUri(uri: vscode.Uri): GitUriQuery {
-  return JSON.parse(uri.query) as GitUriQuery;
+  try {
+    return JSON.parse(uri.query) as GitUriQuery;
+  } catch {
+    throw new Error(`Invalid ${GIT_SCHEME} URI query`);
+  }
 }
 
 export class GitContentProvider implements vscode.TextDocumentContentProvider, vscode.FileSystemProvider {
@@ -58,12 +71,16 @@ export class GitContentProvider implements vscode.TextDocumentContentProvider, v
   }
 
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-    const q = fromGitUri(uri);
-    if (q.ref === REV_EMPTY) return new Uint8Array();
-    await this.repos.ready();
-    const repo = this.repos.get(q.root) ?? (await this.repos.open(q.root, false));
-    if (!repo) return new Uint8Array();
-    return repo.show(q.ref, q.path);
+    try {
+      const q = fromGitUri(uri);
+      if (q.ref === REV_EMPTY) return new Uint8Array();
+      await this.repos.ready();
+      const repo = this.repos.get(q.root) ?? (await this.repos.open(q.root, false));
+      if (!repo) return new Uint8Array();
+      return await repo.show(q.ref, q.path);
+    } catch {
+      return new Uint8Array();
+    }
   }
 
   writeFile(): void {
@@ -80,7 +97,7 @@ export class GitContentProvider implements vscode.TextDocumentContentProvider, v
 }
 
 export function shortHash(ref: string) {
-  return /^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 8) : ref;
+  return /^[0-9a-f]{40}$/i.test(ref) ? ref.slice(0, 8) : ref;
 }
 
 function revLabel(ref: string) {
@@ -96,41 +113,92 @@ export function differenceCountLabel(count: number): string {
   return count === 1 ? translate('{0} difference', 1) : translate('{0} differences', count);
 }
 
-async function countDifferences(leftUri: vscode.Uri, rightUri: vscode.Uri): Promise<number | undefined> {
+/** Reads file text at a revision via git/fs — avoids vscode.workspace.fs on custom schemes (can fail silently). */
+async function readChangeText(root: string, relPath: string, ref: string): Promise<string | undefined> {
   try {
-    const [a, b] = await Promise.all([vscode.workspace.fs.readFile(leftUri), vscode.workspace.fs.readFile(rightUri)]);
-    if (a.includes(0) || b.includes(0)) return undefined;
-    return diffLines(splitLines(Buffer.from(a).toString('utf8')), splitLines(Buffer.from(b).toString('utf8'))).length;
+    if (ref === REV_EMPTY) return '';
+    if (ref === 'WORKTREE') return await fs.readFile(path.join(root, relPath), 'utf8');
+    const spec = ref === REV_INDEX ? `:${relPath}` : `${ref}:${relPath}`;
+    const r = await git(['show', spec], { cwd: root, allowFailure: true, quiet: true, binary: true });
+    if (r.exitCode !== 0 || !r.buffer) return undefined;
+    if (r.buffer.includes(0)) return undefined;
+    return r.buffer.toString('utf8');
   } catch {
     return undefined;
   }
 }
 
-const diffCounts = new Map<string, number>();
-let diffStatus: vscode.StatusBarItem | undefined;
-
-function showDiffCount(count: number) {
-  if (!diffStatus) return;
-  const label = differenceCountLabel(count);
-  diffStatus.text = `$(diff) ${label}`;
-  diffStatus.tooltip = label;
-  diffStatus.show();
+/** Difference blocks between two revisions of a change. Exported for tests. */
+export async function changeDiffBlocks(change: Change, left: string, right: string): Promise<DiffBlock[] | undefined> {
+  const leftPath = change.oldPath ?? change.path;
+  const leftRef = change.status === 'A' || change.status === '?' ? REV_EMPTY : left;
+  const rightRef = change.status === 'D' ? REV_EMPTY : right;
+  const [a, b] = await Promise.all([readChangeText(change.root, leftPath, leftRef), readChangeText(change.root, change.path, rightRef)]);
+  if (a === undefined || b === undefined) return undefined;
+  return diffLines(splitLines(a), splitLines(b));
 }
 
-/** Status bar counter for IdeaGitTool diffs (IntelliJ top-right "N differences"). */
-export function registerDiffCountStatus(subscriptions: vscode.Disposable[]) {
-  diffStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
-  diffStatus.name = 'IdeaGitTool Diff';
-  subscriptions.push(diffStatus);
-  const update = () => {
-    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
-    if (!(input instanceof vscode.TabInputTextDiff)) return diffStatus?.hide();
-    const n = diffCounts.get(input.modified.toString()) ?? diffCounts.get(input.original.toString());
-    if (n === undefined) return diffStatus?.hide();
-    showDiffCount(n);
-  };
-  subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(update), vscode.window.tabGroups.onDidChangeTabGroups(update), vscode.window.onDidChangeActiveTextEditor(update));
-  update();
+/** Counts IntelliJ-style difference blocks between two revisions of a change. Exported for tests. */
+export async function countChangeDifferences(change: Change, left: string, right: string): Promise<number | undefined> {
+  const blocks = await changeDiffBlocks(change, left, right);
+  return blocks?.length;
+}
+
+/** Tab title for a single-file diff, including the difference count when known. */
+export function diffEditorTitle(fileName: string, left: string, right: string, count: number | undefined): string {
+  const revs = `${revLabel(left)} ↔ ${revLabel(right)}`;
+  return count === undefined ? `${fileName} (${revs})` : `${fileName} — ${differenceCountLabel(count)} (${revs})`;
+}
+
+/** Inserts "N differences" into a free-form diff title (shelf / stash / merge / local history). */
+export function titleWithDifferenceCount(baseTitle: string, count: number | undefined): string {
+  if (count === undefined) return baseTitle;
+  const label = differenceCountLabel(count);
+  const m = /^(.*?)(\s*\([^)]*\))$/.exec(baseTitle);
+  if (m) return `${m[1]} — ${label}${m[2]}`;
+  return `${baseTitle} — ${label}`;
+}
+
+/** Read either side of a diff for hunk counting (file, git scheme, lh, temp docs). */
+async function readUriText(uri: vscode.Uri): Promise<string | undefined> {
+  try {
+    const doc = await vscode.workspace.openTextDocument(uri);
+    return doc.getText();
+  } catch {
+    try {
+      if (uri.scheme === 'file') return await fs.readFile(uri.fsPath, 'utf8');
+    } catch {
+      /* ignore */
+    }
+    return undefined;
+  }
+}
+
+export type DiffShowOptions = { preview?: boolean; viewColumn?: vscode.ViewColumn; preserveFocus?: boolean };
+
+/**
+ * Opens any two URIs in a diff with IdeaGit difference count + live c/t tracking.
+ * Use for shelf / stash / merge / local history (and any non-Change path).
+ */
+export async function openTrackedDiff(left: vscode.Uri, right: vscode.Uri, title: string, opts: DiffShowOptions = {}): Promise<void> {
+  let blocks: DiffBlock[] | undefined;
+  try {
+    const [a, b] = await Promise.all([readUriText(left), readUriText(right)]);
+    if (a !== undefined && b !== undefined) blocks = diffLines(splitLines(a), splitLines(b));
+  } catch {
+    blocks = undefined;
+  }
+  const fullTitle = titleWithDifferenceCount(title, blocks?.length);
+  try {
+    diffOpenHook?.(left, right, blocks);
+  } catch {
+    /* position UI must not block opening the diff */
+  }
+  await vscode.commands.executeCommand('vscode.diff', left, right, fullTitle, {
+    preview: opts.preview ?? true,
+    viewColumn: opts.viewColumn,
+    preserveFocus: opts.preserveFocus,
+  } satisfies vscode.TextDocumentShowOptions);
 }
 
 /**
@@ -141,7 +209,7 @@ export async function openChangeDiff(
   change: Change,
   left: string,
   right: string,
-  opts: { preview?: boolean; viewColumn?: vscode.ViewColumn; preserveFocus?: boolean } = {},
+  opts: DiffShowOptions = {},
 ): Promise<{ original: vscode.Uri; modified: vscode.Uri }> {
   const leftPath = change.oldPath ?? change.path;
   const leftUri = change.status === 'A' || change.status === '?' ? toGitUri(change.root, leftPath, REV_EMPTY) : toGitUri(change.root, leftPath, left);
@@ -150,19 +218,23 @@ export async function openChangeDiff(
   else if (right === 'WORKTREE') rightUri = vscode.Uri.file(path.join(change.root, change.path));
   else rightUri = toGitUri(change.root, change.path, right);
   const name = path.posix.basename(change.path);
-  const count = await countDifferences(leftUri, rightUri);
-  const base = `${name} (${revLabel(left)} ↔ ${revLabel(right)})`;
-  const title = count === undefined ? base : `${base} — ${differenceCountLabel(count)}`;
-  if (count !== undefined) {
-    diffCounts.set(leftUri.toString(), count);
-    diffCounts.set(rightUri.toString(), count);
+  let blocks: DiffBlock[] | undefined;
+  try {
+    blocks = await changeDiffBlocks(change, left, right);
+  } catch {
+    blocks = undefined;
+  }
+  const title = diffEditorTitle(name, left, right, blocks?.length);
+  try {
+    diffOpenHook?.(leftUri, rightUri, blocks);
+  } catch {
+    /* position UI must not block opening the diff */
   }
   await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title, {
     preview: opts.preview ?? true,
     viewColumn: opts.viewColumn,
     preserveFocus: opts.preserveFocus,
   } satisfies vscode.TextDocumentShowOptions);
-  if (count !== undefined) showDiffCount(count);
   return { original: leftUri, modified: rightUri };
 }
 

@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { translate } from '../../shared/l10n';
+import { openTrackedDiff } from '../../host/gitContent';
 import { getExtensionUri, WebviewConnection } from '../../host/webviewHost';
 import { LhDiff, LhDiffMode, LhFile, LhInit, LhItem, LhMode } from '../../shared/localHistoryProtocol';
 import { diffLines, mapRangeBack, splitLines, unifiedDiff } from '../../shared/lineDiff';
@@ -255,7 +256,7 @@ export class LocalHistoryView {
     const right = rightState === undefined ? vscode.Uri.file(p) : lhUri(p, rightState);
     const date = dayFmt.format(new Date(item.ts));
     const title = mode === 'local' ? translate('{0} (Before {1} ↔ Current)', path.posix.basename(p), date) : translate('{0} (Before {1} ↔ After)', path.posix.basename(p), date);
-    await vscode.commands.executeCommand('vscode.diff', left, right, title);
+    await openTrackedDiff(left, right, title);
   }
 
   // ------------------------------------------------------------------ actions

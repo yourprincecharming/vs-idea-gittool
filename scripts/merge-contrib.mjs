@@ -2,7 +2,7 @@
 // Arrays are concatenated, objects are merged recursively.
 // The UI text of the contributions is replaced by %key% placeholders. The English text (from contrib/) goes to
 // package.nls.json; translations are kept in package.nls.<language>.json, and keys missing there are reported.
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
 function merge(a, b) {
   if (Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
@@ -22,7 +22,7 @@ function localize(c) {
   const nls = {};
   const put = (obj, field, key) => {
     const v = obj?.[field];
-    if (typeof v !== 'string' || UNTRANSLATED.has(v)) return;
+    if (typeof v !== 'string' || UNTRANSLATED.has(v) || /^\d+\/\d+$/.test(v)) return;
     nls[key] = v;
     obj[field] = `%${key}%`;
   };

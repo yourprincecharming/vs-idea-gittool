@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { translate } from '../../shared/l10n';
+import { openTrackedDiff } from '../../host/gitContent';
 import { popOutIfConfigured } from '../../host/popOut';
 import { Ctx } from '../../context';
 import { Repository } from '../../git/repository';
@@ -115,14 +116,14 @@ export class MergeTool {
           };
           const [a, b] = p.mode.split('-') as (keyof typeof uri)[];
           const name = (k: string) => (k === 'left' ? translate('Left') : k === 'right' ? translate('Right') : k === 'base' ? translate('Base') : translate('Result'));
-          await vscode.commands.executeCommand('vscode.diff', uri[a](), uri[b](), `${init.fileName} (${name(a)} ↔ ${name(b)})`, {
+          await openTrackedDiff(uri[a](), uri[b](), `${init.fileName} (${name(a)} ↔ ${name(b)})`, {
             viewColumn: vscode.ViewColumn.Beside,
           });
         },
         // CompareClipboardWithSelection
         compareClipboard: async (p: { text: string; fileName: string }) => {
           const clip = await vscode.env.clipboard.readText();
-          await vscode.commands.executeCommand('vscode.diff', write('Clipboard', clip), write('Selection', p.text), translate('Clipboard ↔ {0}', p.fileName), {
+          await openTrackedDiff(write('Clipboard', clip), write('Selection', p.text), translate('Clipboard ↔ {0}', p.fileName), {
             viewColumn: vscode.ViewColumn.Beside,
           });
         },

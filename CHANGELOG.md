@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.10
+
+- Diff viewer: live `IdeaGit c/t` status (e.g. `2/6`) with F7 / Shift+F7 navigation; tab titles show total (`N differences`) instead of a sticky `1/N`.
+- Difference counts also apply to Shelf, Stash, Merge side-by-side Compare, and Local History diffs (`openTrackedDiff`).
+- Removed 500+ static editor-title position commands; leaner `package.json` and VSIX (excludes `.idea`).
+- Diff position tracking extracted to `src/host/diffPosition.ts` for clearer host layering.
+
 ## 0.5.0
 
 - Commit tool window: *Generate Commit Message with AI*, for OpenAI-compatible endpoints and the Anthropic API (#22).

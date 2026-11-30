@@ -4,12 +4,15 @@ contrib/**
 test/**
 out-test/**
 .github/**
+**/.idea/**
 node_modules/**
 tsconfig.json
 **/*.map
+*.vsix
 media/icons/PlatformIconMappings.json
 releases/**
 l10n/README.md
 ARCHITECTURE.md
 docs/**
 media/ideagittool.svg
+.gitignore

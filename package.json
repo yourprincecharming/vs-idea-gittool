@@ -2,16 +2,16 @@
   "name": "ideagittool",
   "displayName": "IdeaGitTool",
   "description": "The Rebased / IntelliJ git client, remade as a VS Code extension: git log with graph, commit tool window, shelf, branches popup, interactive rebase, push/update dialogs, conflicts resolver and annotations.",
-  "version": "0.5.0",
+  "version": "0.5.10",
   "publisher": "ideagittool",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/PGshen/vs-idea-gittool"
+    "url": "https://github.com/yourprincecharming/vs-idea-gittool"
   },
-  "homepage": "https://github.com/PGshen/vs-idea-gittool#readme",
+  "homepage": "https://github.com/yourprincecharming/vs-idea-gittool#readme",
   "bugs": {
-    "url": "https://github.com/PGshen/vs-idea-gittool/issues"
+    "url": "https://github.com/yourprincecharming/vs-idea-gittool/issues"
   },
   "icon": "media/ideagittool.png",
   "engines": {
@@ -1050,6 +1050,20 @@
         "title": "%command.diff.openSource.title%",
         "category": "IdeaGitTool",
         "enablement": "isInDiffEditor || inDiffEditor || inMultiDiffEditor || textCompareEditorActive || activeEditor == multiDiffEditor"
+      },
+      {
+        "command": "ideagittool.diff.nextChange",
+        "title": "%command.diff.nextChange.title%",
+        "category": "IdeaGitTool",
+        "icon": "$(arrow-down)",
+        "enablement": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
+      },
+      {
+        "command": "ideagittool.diff.previousChange",
+        "title": "%command.diff.previousChange.title%",
+        "category": "IdeaGitTool",
+        "icon": "$(arrow-up)",
+        "enablement": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
       }
     ],
     "viewsContainers": {
@@ -1520,6 +1534,16 @@
           "command": "ideagittool.resolveConflictsInFile",
           "group": "navigation@-10",
           "when": "resourceScheme == file && resource in ideagittool.conflictedFiles && !isInDiffEditor && !isMergeEditor"
+        },
+        {
+          "command": "ideagittool.diff.previousChange",
+          "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive",
+          "group": "navigation@8"
+        },
+        {
+          "command": "ideagittool.diff.nextChange",
+          "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive",
+          "group": "navigation@10"
         }
       ],
       "ideagittool.localHistory": [
@@ -1853,6 +1877,16 @@
         "command": "ideagittool.diff.openSource",
         "key": "f4",
         "when": "editorTextFocus && (isInDiffEditor || inDiffEditor || inMultiDiffEditor || activeEditor == multiDiffEditor)"
+      },
+      {
+        "command": "ideagittool.diff.nextChange",
+        "key": "f7",
+        "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
+      },
+      {
+        "command": "ideagittool.diff.previousChange",
+        "key": "shift+f7",
+        "when": "isInDiffEditor || inDiffEditor || textCompareEditorActive"
       }
     ],
     "colors": [

@@ -126,6 +126,8 @@
   "command.interactiveRebase.title": "Interactively Rebase from Here…",
   "command.checkoutRevision.title": "Checkout Revision",
   "command.diff.openSource.title": "Jump to Source from Diff",
+  "command.diff.nextChange.title": "Next Difference",
+  "command.diff.previousChange.title": "Previous Difference",
   "config.gitPath.description": "Path to the Git executable. Leave empty to use git from PATH.",
   "config.appearance.description": "Look of the IdeaGitTool views and dialogs. The layout and the features are the same in both.",
   "config.appearance.enumDescriptions.0": "Native VS Code look: buttons, inputs, lists, menus, colors and fonts of the current VS Code theme, with the IntelliJ layout.",

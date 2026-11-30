@@ -1076,6 +1076,7 @@
   "Contents are identical": "内容相同",
   "{0} difference": "{0} 个差异",
   "{0} differences": "{0} 个差异",
+  "Difference {0} of {1}": "第 {0} 个差异，共 {1} 个",
   "Today": "今天",
   "Yesterday": "昨天",
   "No matching recent activity detected": "未检测到匹配的最近活动",

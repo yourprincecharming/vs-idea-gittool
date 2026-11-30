@@ -4,7 +4,7 @@ import { translate } from '../../shared/l10n';
 import { Ctx } from '../../context';
 import { LONG_EDGE_SIZE, visualizeRow } from '../../git/graph';
 import { Repository } from '../../git/repository';
-import { openChangeDiff, openMultiDiff, REV_EMPTY, toGitUri } from '../../host/gitContent';
+import { openChangeDiff, openMultiDiff, REV_EMPTY, shortHash, toGitUri } from '../../host/gitContent';
 import { showDialog } from '../../host/dialog';
 import { WebviewConnection } from '../../host/webviewHost';
 import {
@@ -394,7 +394,7 @@ export class LogTab implements vscode.Disposable {
     if (i < 0) {
       const viewAndReset = translate('View and reset filters');
       const viewInNewTab = translate('View in new tab');
-      const name = label ?? (/^[0-9a-f]{40}$/i.test(q) ? q.slice(0, 8) : q);
+      const name = label ?? shortHash(q);
       const pick = await vscode.window.showWarningMessage(translate("Commit or reference '{0}' doesn't match the filters", name), viewAndReset, viewInNewTab);
       if (pick === viewAndReset) {
         await this.setFilters({ ...EMPTY_FILTERS }, this.state.options);
@@ -619,7 +619,7 @@ export class LogTab implements vscode.Disposable {
     const change: Change = { root, path: info.path, oldPath: info.oldPath, status: info.status as Change['status'] };
     switch (id) {
       case 'historyGet': {
-        const ok = await vscode.window.showWarningMessage(translate('Get revision {0} of {1}? Local changes will be overwritten.', hash.slice(0, 8), info.path), { modal: true }, translate('Get'));
+        const ok = await vscode.window.showWarningMessage(translate('Get revision {0} of {1}? Local changes will be overwritten.', shortHash(hash), info.path), { modal: true }, translate('Get'));
         if (ok) await this.repo.exec(['checkout', hash, '--', info.path]);
         return;
       }
@@ -643,13 +643,13 @@ export class LogTab implements vscode.Disposable {
   async showCommitDiff(hashes: string[]) {
     const repo = this.repoOf(hashes[0]);
     const { changes, left, right } = await loadChanges(repo, hashes.filter(h => this.repoOf(h) === repo), h => this.model.rows[this.model.indexOf(h)]?.commit.parents);
-    await openMultiDiff(`${right.slice(0, 8)}`, changes, () => left, () => right);
+    await openMultiDiff(shortHash(right), changes, () => left, () => right);
   }
 
   private async compareCommits(repo: Repository, older: string, newer: string) {
     const out = await repo.execText(['diff', '--name-status', '-z', '-M', older, newer, '--'], { quiet: true });
     const changes = parseNameStatus(repo.root, out);
-    await openMultiDiff(`${older.slice(0, 8)} ↔ ${newer.slice(0, 8)}`, changes, () => older, () => newer);
+    await openMultiDiff(`${shortHash(older)} ↔ ${shortHash(newer)}`, changes, () => older, () => newer);
   }
 
   private async compareWithLocal(repo: Repository, hash: string) {
@@ -659,7 +659,7 @@ export class LogTab implements vscode.Disposable {
       void vscode.window.showInformationMessage(translate('No differences'));
       return;
     }
-    await openMultiDiff(translate('{0} ↔ Local', hash.slice(0, 8)), changes, () => hash, () => 'WORKTREE');
+    await openMultiDiff(translate('{0} ↔ Local', shortHash(hash)), changes, () => hash, () => 'WORKTREE');
   }
 
   private async changeAction(id: string, changes: Change[], left: string, right: string, hashes: string[]) {
@@ -672,7 +672,7 @@ export class LogTab implements vscode.Disposable {
           this.diffTab = await openChangeDiff(changes[0], leftRev, right);
           return;
         }
-        return openMultiDiff(`${right.slice(0, 8)}`, changes, () => leftRev, () => right);
+        return openMultiDiff(shortHash(right), changes, () => leftRev, () => right);
       case 'followDiff': {
         // Single click: the diff this log opened follows the selected file while it is still shown, like IntelliJ's
         // diff preview tab. Without one, a click only selects.
@@ -721,8 +721,8 @@ export class LogTab implements vscode.Disposable {
         const get = translate('Get');
         const question =
           changes.length === 1
-            ? translate("Get '{0}' from revision {1}? Local changes will be overwritten.", changes[0].path, right.slice(0, 8))
-            : translate('Get {0} files from revision {1}? Local changes will be overwritten.', changes.length, right.slice(0, 8));
+            ? translate("Get '{0}' from revision {1}? Local changes will be overwritten.", changes[0].path, shortHash(right))
+            : translate('Get {0} files from revision {1}? Local changes will be overwritten.', changes.length, shortHash(right));
         const answer = await vscode.window.showWarningMessage(question, { modal: true }, get);
         if (answer !== get) return;
         const existing = changes.filter(c => c.status !== 'D').map(c => c.path);
@@ -775,7 +775,7 @@ export class LogTab implements vscode.Disposable {
     const d = (await loadDetails(repo, [hash]))[0];
     const message = await showDialog<{ message: string }>(
       'log.newCommitMessage',
-      { label: translate('Changes extracted from commit {0} by {1}', hash.slice(0, 8), d?.authorName ?? ''), message: d?.body ?? '', okText: translate('OK') },
+      { label: translate('Changes extracted from commit {0} by {1}', shortHash(hash), d?.authorName ?? ''), message: d?.body ?? '', okText: translate('OK') },
       { title: translate('New Commit Message'), validate: (v: { message: string }) => (v.message.trim() ? true : translate('Specify commit message')) },
     );
     if (!message) return;

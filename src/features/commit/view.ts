@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { translate } from '../../shared/l10n';
 import { Ctx } from '../../context';
 import { Repository } from '../../git/repository';
-import { openChangeDiff, REV_EMPTY, shortHash, toGitUri } from '../../host/gitContent';
+import { openChangeDiff, openTrackedDiff, REV_EMPTY, shortHash, toGitUri } from '../../host/gitContent';
 import { showDialog } from '../../host/dialog';
 import { ask, notifySuccess, notifyWarning, withProgress } from '../../host/ui';
 import { CancelledError, Handler, showError, WebviewConnection } from '../../host/webviewHost';
@@ -686,11 +686,11 @@ export class CommitView implements vscode.WebviewViewProvider {
     }
     const shelved = f.newBlob ? toGitUri(s.root, f.path, `blob:${f.newBlob}`) : toGitUri(s.root, f.path, REV_EMPTY);
     if (withLocal) {
-      await vscode.commands.executeCommand('vscode.diff', shelved, vscode.Uri.file(path.join(s.root, f.path)), translate('{0} (Shelved version ↔ Local)', name));
+      await openTrackedDiff(shelved, vscode.Uri.file(path.join(s.root, f.path)), translate('{0} (Shelved version ↔ Local)', name));
       return;
     }
     const base = f.oldBlob ? toGitUri(s.root, f.oldPath ?? f.path, `blob:${f.oldBlob}`) : toGitUri(s.root, f.path, REV_EMPTY);
-    await vscode.commands.executeCommand('vscode.diff', base, shelved, translate('Shelved: {0} — {1}', s.name, name), { preview: true });
+    await openTrackedDiff(base, shelved, translate('Shelved: {0} — {1}', s.name, name), { preview: true });
   }
 
   async stashDiff(f: StashFile, withLocal?: 'after' | 'before') {
@@ -698,9 +698,9 @@ export class CommitView implements vscode.WebviewViewProvider {
     const right = f.status === 'D' ? toGitUri(f.root, f.path, REV_EMPTY) : toGitUri(f.root, f.path, f.right);
     const left = !f.left || f.status === 'A' ? toGitUri(f.root, f.path, REV_EMPTY) : toGitUri(f.root, f.oldPath ?? f.path, f.left);
     const local = vscode.Uri.file(path.join(f.root, f.path));
-    if (withLocal === 'after') await vscode.commands.executeCommand('vscode.diff', right, local, translate('{0} (Stash ↔ Local)', name));
-    else if (withLocal === 'before') await vscode.commands.executeCommand('vscode.diff', left, local, translate('{0} (Before stash ↔ Local)', name));
-    else await vscode.commands.executeCommand('vscode.diff', left, right, translate('{0} ({1} ↔ stash)', name, shortHash(f.left.replace(/\^\d$/, ''))), { preview: true });
+    if (withLocal === 'after') await openTrackedDiff(right, local, translate('{0} (Stash ↔ Local)', name));
+    else if (withLocal === 'before') await openTrackedDiff(left, local, translate('{0} (Before stash ↔ Local)', name));
+    else await openTrackedDiff(left, right, translate('{0} ({1} ↔ stash)', name, shortHash(f.left.replace(/\^\d$/, ''))), { preview: true });
   }
 
   async stashApply(root: string, ref: string, pop: boolean, index: boolean) {
