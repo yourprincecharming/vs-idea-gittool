@@ -111,7 +111,11 @@ test('accept theirs resolves a conflict', async () => {
   sh('git commit -qam other && git checkout -q master');
   fs.writeFileSync(path.join(dir, 'a.txt'), 'mine\n');
   sh('git commit -qam mine');
-  sh('git merge other || true');
+  try {
+    sh('git merge other');
+  } catch {
+    /* expected conflict */
+  }
   const st = await status(repo);
   assert.equal(st.conflicts.length, 1);
   await acceptSide(repo, st.conflicts, 'theirs');

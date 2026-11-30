@@ -12,7 +12,7 @@ import { registerConflictEditor } from './conflictEditor';
 import { ConflictContext } from './conflicts';
 import { setApiKeyCommand } from './ai';
 import { StatusDecorations } from './decorations';
-import { addFiles, addToGitignore, stashFiles } from './gitOps';
+import { addFiles, addToExclude, addToGitignore, stashFiles } from './gitOps';
 import { createPatchFromCommits } from './patchCommits';
 import { initPatchDialog } from './patchDialog';
 import { CommitView, copyPaths, CopyPathKind } from './view';
@@ -107,15 +107,18 @@ export function register(ctx: Ctx) {
     }
     for (const [r, paths] of byRepo) await r.batch(() => addFiles(r, paths, true));
   });
-  ctx.command('ideagittool.addToGitignore', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
-    const targets = uris?.length ? uris : uri ? [uri] : vscode.window.activeTextEditor ? [vscode.window.activeTextEditor.document.uri] : [];
-    for (const u of targets) {
+  const fileTargets = (uri?: vscode.Uri, uris?: vscode.Uri[]) =>
+    uris?.length ? uris : uri ? [uri] : vscode.window.activeTextEditor ? [vscode.window.activeTextEditor.document.uri] : [];
+  const ignorePaths = async (write: typeof addToGitignore, uri?: vscode.Uri, uris?: vscode.Uri[]) => {
+    for (const u of fileTargets(uri, uris)) {
       const repo = ctx.repos.getForFile(u.fsPath);
       if (!repo) continue;
-      addToGitignore(repo, [repo.relPath(u.fsPath)]);
+      write(repo, [repo.relPath(u.fsPath)]);
       await repo.refresh();
     }
-  });
+  };
+  ctx.command('ideagittool.addToGitignore', (uri?: vscode.Uri, uris?: vscode.Uri[]) => ignorePaths(addToGitignore, uri, uris));
+  ctx.command('ideagittool.addToExclude', (uri?: vscode.Uri, uris?: vscode.Uri[]) => ignorePaths(addToExclude, uri, uris));
   ctx.command('ideagittool.showLocalDiff', async (uri?: vscode.Uri) => {
     const u = uri instanceof vscode.Uri ? uri : vscode.window.activeTextEditor?.document.uri;
     if (!u || u.scheme !== 'file') return;
@@ -124,6 +127,18 @@ export function register(ctx: Ctx) {
     const rel = repo.relPath(u.fsPath);
     const c = [...repo.status.changes, ...repo.status.unversioned].find(x => x.path === rel) ?? { root: repo.root, path: rel, status: 'M' as const };
     await openChangeDiff(c, repo.info.empty ? REV_EMPTY : 'HEAD', 'WORKTREE');
+  });
+  ctx.command('ideagittool.showCurrentRevision', async (uri?: vscode.Uri) => {
+    const u = uri instanceof vscode.Uri ? uri : vscode.window.activeTextEditor?.document.uri;
+    if (!u || u.scheme !== 'file') return;
+    const repo = ctx.repos.getForFile(u.fsPath);
+    if (!repo || repo.info.empty) return;
+    const rel = repo.relPath(u.fsPath);
+    if ((await repo.exec(['cat-file', '-e', `HEAD:${rel}`], { allowFailure: true, quiet: true })).exitCode !== 0) {
+      void vscode.window.showInformationMessage(translate("'{0}' is not in the repository yet", path.basename(u.fsPath)));
+      return;
+    }
+    await vscode.window.showTextDocument(toGitUri(repo.root, rel, 'HEAD'), { preview: true });
   });
   ctx.command('ideagittool.shelve', async (uri?: unknown, uris?: vscode.Uri[]) => {
     await ctx.repos.ready();
@@ -196,11 +211,11 @@ export function register(ctx: Ctx) {
   ctx.command('ideagittool.newChangelist', () => view.newChangelist());
   ctx.command('ideagittool.importPatches', () => view.importPatches());
 
-  ctx.command('ideagittool.stash', async (a?: { root?: string }) => {
+  ctx.command('ideagittool.stash', async (a?: { root?: string } | vscode.Uri) => {
     await ctx.repos.ready();
     const repos = ctx.repos.repositories;
     if (!repos.length) return;
-    const root = a?.root ?? (await ctx.repos.pick())?.root;
+    const root = (a instanceof vscode.Uri ? ctx.repos.getForFile(a.fsPath)?.root : a?.root) ?? (await ctx.repos.pick())?.root;
     if (!root) return;
     const res = await showDialog<{ root: string; message: string; keepIndex: boolean; includeUntracked: boolean }>(
       'commit.stash',
@@ -217,16 +232,17 @@ export function register(ctx: Ctx) {
     await withProgress(translate("Stashing changes from '{0}'…", repo.name), () => repo.batch(() => repo.exec(args)), { location: 'window' });
   });
 
-  ctx.command('ideagittool.unstash', async (a?: { root?: string; ref?: string }) => {
+  ctx.command('ideagittool.unstash', async (a?: { root?: string; ref?: string } | vscode.Uri) => {
     await ctx.repos.ready();
     const repos = ctx.repos.repositories;
     if (!repos.length) return;
-    const root = a?.root ?? (await ctx.repos.pick())?.root;
+    const root = (a instanceof vscode.Uri ? ctx.repos.getForFile(a.fsPath)?.root : a && 'root' in a ? a.root : undefined) ?? (await ctx.repos.pick())?.root;
     if (!root) return;
+    const ref = a && !(a instanceof vscode.Uri) ? a.ref : undefined;
     const list = (r: string) => ctx.repos.get(r)?.stashes ?? [];
     const res = await showDialog<{ root: string; ref: string; pop: boolean; reinstateIndex: boolean; branch: string }>(
       'commit.unstash',
-      { repos: repos.map(r => ({ root: r.root, name: r.name, branch: r.info.branch ?? r.info.headHash?.slice(0, 8) })), root, ref: a?.ref, stashes: list(root) },
+      { repos: repos.map(r => ({ root: r.root, name: r.name, branch: r.info.branch ?? r.info.headHash?.slice(0, 8) })), root, ref, stashes: list(root) },
       {
         title: translate('Unstash Changes'),
         onOpen: conn => {

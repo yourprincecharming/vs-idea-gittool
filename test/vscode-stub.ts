@@ -14,13 +14,40 @@ export const workspace = {
   getConfiguration: () => ({ get: (_k: string, d: unknown) => d }),
   createFileSystemWatcher: () => ({ onDidChange() {}, onDidCreate() {}, onDidDelete() {}, dispose() {} }),
   onDidChangeWorkspaceFolders: () => ({ dispose() {} }),
+  onDidChangeConfiguration: () => ({ dispose() {} }),
   workspaceFolders: [],
 };
 export class RelativePattern {
   constructor(public base: unknown, public pattern: string) {}
 }
-export const Uri = { file: (p: string) => ({ fsPath: p, path: p, scheme: 'file' }), joinPath: (u: { fsPath: string }, ...p: string[]) => ({ fsPath: [u.fsPath, ...p].join('/') }) };
-export const window = { createOutputChannel: () => ({ appendLine() {}, show() {} }) };
+export const Uri = {
+  file: (p: string) => ({
+    fsPath: p,
+    path: p,
+    scheme: 'file',
+    with(q: object) {
+      return { ...this, ...q };
+    },
+  }),
+  joinPath: (u: { fsPath?: string } | undefined, ...p: string[]) => ({ fsPath: [u?.fsPath ?? '', ...p].join('/'), path: [u?.fsPath ?? '', ...p].join('/') }),
+  parse: (s: string) => ({ fsPath: s, path: s, scheme: 'file' }),
+};
+export const window = {
+  createOutputChannel: () => ({ appendLine() {}, show() {} }),
+  createStatusBarItem: () => ({ text: '', tooltip: '', show() {}, hide() {}, dispose() {} }),
+  tabGroups: { activeTabGroup: { activeTab: undefined }, onDidChangeTabs: () => ({ dispose() {} }), onDidChangeTabGroups: () => ({ dispose() {} }) },
+  onDidChangeActiveTextEditor: () => ({ dispose() {} }),
+  onDidChangeActiveColorTheme: () => ({ dispose() {} }),
+  activeTextEditor: undefined as undefined,
+  activeColorTheme: { kind: 2 },
+};
+export const StatusBarAlignment = { Left: 1, Right: 2 };
+export const ColorThemeKind = { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 };
+export class TabInputTextDiff {}
+export const QuickPickItemKind = { Separator: -1, Default: 0 };
+export class ThemeIcon {
+  constructor(public id: string) {}
+}
 export const l10n = {
   bundle: undefined,
   t: (message: string, ...args: unknown[]) => message.replace(/\{(\d+)\}/g, (m, i) => (i < args.length ? String(args[i]) : m)),

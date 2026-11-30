@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { translate } from '../shared/l10n';
 import { RepositoryManager } from '../git/manager';
+import { diffLines, splitLines } from '../shared/lineDiff';
 import { Change } from '../shared/types';
 
 export const GIT_SCHEME = 'ideagittool-git';
@@ -89,6 +90,49 @@ function revLabel(ref: string) {
   return shortHash(ref);
 }
 
+/** IntelliJ Diff Viewer count text ("3 differences"). */
+export function differenceCountLabel(count: number): string {
+  if (count <= 0) return translate('No differences');
+  return count === 1 ? translate('{0} difference', 1) : translate('{0} differences', count);
+}
+
+async function countDifferences(leftUri: vscode.Uri, rightUri: vscode.Uri): Promise<number | undefined> {
+  try {
+    const [a, b] = await Promise.all([vscode.workspace.fs.readFile(leftUri), vscode.workspace.fs.readFile(rightUri)]);
+    if (a.includes(0) || b.includes(0)) return undefined;
+    return diffLines(splitLines(Buffer.from(a).toString('utf8')), splitLines(Buffer.from(b).toString('utf8'))).length;
+  } catch {
+    return undefined;
+  }
+}
+
+const diffCounts = new Map<string, number>();
+let diffStatus: vscode.StatusBarItem | undefined;
+
+function showDiffCount(count: number) {
+  if (!diffStatus) return;
+  const label = differenceCountLabel(count);
+  diffStatus.text = `$(diff) ${label}`;
+  diffStatus.tooltip = label;
+  diffStatus.show();
+}
+
+/** Status bar counter for IdeaGitTool diffs (IntelliJ top-right "N differences"). */
+export function registerDiffCountStatus(subscriptions: vscode.Disposable[]) {
+  diffStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
+  diffStatus.name = 'IdeaGitTool Diff';
+  subscriptions.push(diffStatus);
+  const update = () => {
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    if (!(input instanceof vscode.TabInputTextDiff)) return diffStatus?.hide();
+    const n = diffCounts.get(input.modified.toString()) ?? diffCounts.get(input.original.toString());
+    if (n === undefined) return diffStatus?.hide();
+    showDiffCount(n);
+  };
+  subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(update), vscode.window.tabGroups.onDidChangeTabGroups(update), vscode.window.onDidChangeActiveTextEditor(update));
+  update();
+}
+
 /**
  * Opens a diff of one change between two revisions.
  * `right` may be 'WORKTREE' to compare with the local file.
@@ -106,12 +150,19 @@ export async function openChangeDiff(
   else if (right === 'WORKTREE') rightUri = vscode.Uri.file(path.join(change.root, change.path));
   else rightUri = toGitUri(change.root, change.path, right);
   const name = path.posix.basename(change.path);
-  const title = `${name} (${revLabel(left)} ↔ ${revLabel(right)})`;
+  const count = await countDifferences(leftUri, rightUri);
+  const base = `${name} (${revLabel(left)} ↔ ${revLabel(right)})`;
+  const title = count === undefined ? base : `${base} — ${differenceCountLabel(count)}`;
+  if (count !== undefined) {
+    diffCounts.set(leftUri.toString(), count);
+    diffCounts.set(rightUri.toString(), count);
+  }
   await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title, {
     preview: opts.preview ?? true,
     viewColumn: opts.viewColumn,
     preserveFocus: opts.preserveFocus,
   } satisfies vscode.TextDocumentShowOptions);
+  if (count !== undefined) showDiffCount(count);
   return { original: leftUri, modified: rightUri };
 }
 

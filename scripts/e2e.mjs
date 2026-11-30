@@ -17,7 +17,7 @@ const workspace = workspaceArg ? resolve(workspaceArg) : (scenario.createWorkspa
 const userData = mkdtempSync(resolve(tmpdir(), 'ideagittool-e2e-user-'));
 const extDir = mkdtempSync(resolve(tmpdir(), 'ideagittool-e2e-ext-'));
 const outDir = process.env.SHOTS ?? resolve('test/shots');
-execSync(`mkdir -p ${outDir}`);
+mkdirSync(outDir, { recursive: true });
 
 // A scenario can export `settings` to add user settings.
 const userSettings = {

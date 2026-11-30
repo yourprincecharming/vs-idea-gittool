@@ -829,6 +829,11 @@ export class LogTab implements vscode.Disposable {
   private async branchAction(id: string, name: string, type: string, root?: string, roots?: string[]) {
     if (id === 'filter') return; // handled in the webview
     if (roots && roots.length > 1 && id === 'newBranchFrom') return vscode.commands.executeCommand('ideagittool.createBranch', { roots, startPoint: name });
+    // New Worktree is not a branch.* command; open the dialog for the first repository (one worktree at a time).
+    if (id === 'newWorktree') {
+      const r = roots?.[0] ?? root ?? this.repo.root;
+      return vscode.commands.executeCommand('ideagittool.worktrees.create', { root: r, ref: name });
+    }
     const command = `ideagittool.${type === 'tag' ? 'tag' : 'branch'}.${id}`;
     for (const r of roots?.length ? roots : [root ?? this.repo.root]) await vscode.commands.executeCommand(command, { root: r, name, type });
   }

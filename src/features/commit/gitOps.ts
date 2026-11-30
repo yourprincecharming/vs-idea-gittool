@@ -280,7 +280,17 @@ export async function applyPatch(repo: Repository, patch: string, files: PatchFi
 
 /** Adds patterns to the .gitignore in the repository root. */
 export function addToGitignore(repo: Repository, relPaths: string[]) {
-  const file = path.join(repo.root, '.gitignore');
+  appendIgnorePatterns(path.join(repo.root, '.gitignore'), relPaths);
+}
+
+/** Adds patterns to `.git/info/exclude` (IntelliJ Project tool window Git menu). */
+export function addToExclude(repo: Repository, relPaths: string[]) {
+  const dir = path.join(repo.gitDir, 'info');
+  fs.mkdirSync(dir, { recursive: true });
+  appendIgnorePatterns(path.join(dir, 'exclude'), relPaths);
+}
+
+function appendIgnorePatterns(file: string, relPaths: string[]) {
   let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const lines = new Set(text.split(/\r?\n/));
   const add = relPaths.map(p => '/' + p.replace(/^\/+/, '')).filter(p => !lines.has(p));

@@ -16,38 +16,44 @@
         "group": "1_file@2"
       },
       {
-        "command": "ideagittool.addToGitignore",
+        "command": "ideagittool.addToExclude",
         "group": "1_file@3"
       },
       {
-        "command": "ideagittool.annotate",
-        "group": "2_history@1",
-        "when": "!ideagittool.annotated"
-      },
-      {
-        "command": "ideagittool.annotateClose",
-        "group": "2_history@2",
-        "when": "ideagittool.annotated"
-      },
-      {
         "command": "ideagittool.showLocalDiff",
-        "group": "2_history@3"
+        "group": "2_diff@1",
+        "when": "!explorerResourceIsFolder"
       },
       {
         "command": "ideagittool.compareWithRevision",
-        "group": "2_history@4"
+        "group": "2_diff@2"
       },
       {
         "command": "ideagittool.compareWithBranch",
-        "group": "2_history@5"
+        "group": "2_diff@3"
       },
       {
         "command": "ideagittool.showFileHistory",
-        "group": "2_history@6"
+        "group": "2_diff@4"
+      },
+      {
+        "command": "ideagittool.showCurrentRevision",
+        "group": "2_diff@5",
+        "when": "!explorerResourceIsFolder"
+      },
+      {
+        "command": "ideagittool.annotate",
+        "group": "2_diff@6",
+        "when": "!explorerResourceIsFolder && !ideagittool.annotated"
+      },
+      {
+        "command": "ideagittool.annotateClose",
+        "group": "2_diff@7",
+        "when": "!explorerResourceIsFolder && ideagittool.annotated"
       },
       {
         "command": "ideagittool.showHistoryForSelection",
-        "group": "2_history@7",
+        "group": "2_diff@8",
         "when": "editorHasSelection"
       },
       {
@@ -56,11 +62,63 @@
       },
       {
         "command": "ideagittool.shelve",
-        "group": "3_rollback@3"
+        "group": "3_rollback@2"
+      },
+      {
+        "command": "ideagittool.push",
+        "group": "4_remote@1"
+      },
+      {
+        "command": "ideagittool.pull",
+        "group": "4_remote@2"
+      },
+      {
+        "command": "ideagittool.fetch",
+        "group": "4_remote@3"
+      },
+      {
+        "command": "ideagittool.merge",
+        "group": "5_merge@1"
+      },
+      {
+        "command": "ideagittool.rebase",
+        "group": "5_merge@2"
+      },
+      {
+        "command": "ideagittool.branches",
+        "group": "6_branch@1"
+      },
+      {
+        "command": "ideagittool.createBranch",
+        "group": "6_branch@2"
+      },
+      {
+        "command": "ideagittool.createTag",
+        "group": "6_branch@3"
+      },
+      {
+        "command": "ideagittool.resetHead",
+        "group": "6_branch@4"
+      },
+      {
+        "command": "ideagittool.stash",
+        "group": "7_stash@1"
+      },
+      {
+        "command": "ideagittool.unstash",
+        "group": "7_stash@2"
+      },
+      {
+        "command": "ideagittool.remotes",
+        "group": "8_remotes@1"
+      },
+      {
+        "command": "ideagittool.clone",
+        "group": "8_remotes@2"
       },
       {
         "command": "ideagittool.resolveConflicts",
-        "group": "4_conflicts@1",
+        "group": "9_conflicts@1",
         "when": "ideagittool.hasConflicts"
       }
     ],

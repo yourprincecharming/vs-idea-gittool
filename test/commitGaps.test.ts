@@ -53,7 +53,11 @@ test('reverse patch undoes the change; rebased paths apply from the base directo
 test('revert resolved brings the conflict back', async () => {
   const { dir, repo } = makeRepo();
   execSync('git checkout -qb other && echo theirs > old.txt && git commit -qam theirs && git checkout -q master && echo ours > old.txt && git commit -qam ours', { cwd: dir });
-  execSync('git merge other || true', { cwd: dir, stdio: 'ignore' });
+  try {
+    execSync('git merge other', { cwd: dir, stdio: 'ignore' });
+  } catch {
+    /* expected conflict */
+  }
   await repo.refresh();
   assert.equal(repo.status.conflicts.length, 1);
   assert.deepEqual(await revertableResolvedFiles(repo), [], 'unresolved files are not "resolved"');

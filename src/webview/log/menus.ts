@@ -140,6 +140,7 @@ export function refActions(r: MergedRef, current: string | undefined): MenuEntry
       { label: t('Show Diff with Working Tree'), action: each('ideagittool.branch.showDiffWithWorkingTree', x => ({ root: x, name: r.name, type: 'tag' })) },
       { separator: true },
       { label: t("Merge '{0}' into '{1}'", r.name, cur), action: act('mergeIntoCurrent') },
+      { label: t("New Worktree from '{0}'…", r.name), action: act('newWorktree') },
       { separator: true },
       { label: t('Push Tag…'), action: act('push') },
       { separator: true },
@@ -170,6 +171,7 @@ export function refActions(r: MergedRef, current: string | undefined): MenuEntry
     { separator: true },
     { label: t("Rebase '{0}' onto '{1}'", cur, r.name), disabled: !current, action: act('rebaseCurrentOnto') },
     { label: t("Merge '{0}' into '{1}'", r.name, cur), action: act('mergeIntoCurrent') },
+    { label: t("New Worktree from '{0}'…", r.name), action: act('newWorktree') },
     { separator: true },
   ];
   if (r.type === 'local') {

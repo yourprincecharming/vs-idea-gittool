@@ -36,13 +36,14 @@ export function fileActions(): MenuItem[] {
   return [
     item(translate('Commit File'), 'ideagittool.commit', { args: a }),
     item(translate('Add'), 'ideagittool.addToVcs', { icon: 'general/add', args: a }),
-    item(translate('Add to .gitignore'), 'ideagittool.addToGitignore', { args: a }),
+    item(translate('.git/info/exclude'), 'ideagittool.addToExclude', { args: a }),
     sep(),
     item(translate('Annotate with Git Blame'), 'ideagittool.annotate', { args: a }),
-    item(translate('Compare with Same Repository Version'), 'ideagittool.showLocalDiff', { icon: 'vcs/diff', args: a }),
+    item(translate('Show Diff'), 'ideagittool.showLocalDiff', { icon: 'vcs/diff', shortcut: 'Ctrl+D', args: a }),
     item(translate('Compare with Revision…'), 'ideagittool.compareWithRevision', { args: a }),
     item(translate('Compare with Branch or Tag…'), 'ideagittool.compareWithBranch', { args: a }),
     item(translate('Show History'), 'ideagittool.showFileHistory', { icon: 'general/history', args: a }),
+    item(translate('Show Current Revision'), 'ideagittool.showCurrentRevision', { args: a }),
     item(translate('Show History for Selection…'), 'ideagittool.showHistoryForSelection'),
   ];
 }
@@ -142,7 +143,7 @@ export function quickListItems(repo: Repository | undefined): MenuItem[] {
     sep(),
     item(translate('Show History'), 'ideagittool.showFileHistory', { icon: 'general/history', args: a }),
     item(translate('Annotate'), 'ideagittool.annotate', { args: a }),
-    item(translate('Compare with Same Repository Version'), 'ideagittool.showLocalDiff', { icon: 'vcs/diff', args: a }),
+    item(translate('Show Diff'), 'ideagittool.showLocalDiff', { icon: 'vcs/diff', shortcut: 'Ctrl+D', args: a }),
     sep(),
     { label: 'Git', description: '▸', children: () => mainMenuItems(repo) },
   );

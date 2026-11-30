@@ -41,8 +41,9 @@
     },
     {
       "command": "ideagittool.addToVcs",
-      "title": "Add to VCS",
-      "category": "IdeaGitTool"
+      "title": "Add",
+      "category": "IdeaGitTool",
+      "icon": "$(add)"
     },
     {
       "command": "ideagittool.addToGitignore",
@@ -50,10 +51,20 @@
       "category": "IdeaGitTool"
     },
     {
+      "command": "ideagittool.addToExclude",
+      "title": ".git/info/exclude",
+      "category": "IdeaGitTool"
+    },
+    {
       "command": "ideagittool.showLocalDiff",
-      "title": "Compare with Same Repository Version",
+      "title": "Show Diff",
       "category": "IdeaGitTool",
       "icon": "$(diff)"
+    },
+    {
+      "command": "ideagittool.showCurrentRevision",
+      "title": "Show Current Revision",
+      "category": "IdeaGitTool"
     },
     {
       "command": "ideagittool.shelve",
@@ -156,6 +167,14 @@
         "when": "ideagittool.hasRepository"
       },
       {
+        "command": "ideagittool.addToExclude",
+        "when": "ideagittool.hasRepository"
+      },
+      {
+        "command": "ideagittool.showCurrentRevision",
+        "when": "ideagittool.hasRepository && editorIsOpen && resourceScheme == file"
+      },
+      {
         "command": "ideagittool.ai.generateCommitMessage",
         "when": "ideagittool.hasRepository"
       },
@@ -196,6 +215,12 @@
       "key": "ctrl+alt+z",
       "mac": "alt+cmd+z",
       "when": "config.ideagittool.intellijShortcuts && !editorTextFocus && focusedView != ideagittool.commit"
+    },
+    {
+      "command": "ideagittool.showLocalDiff",
+      "key": "ctrl+d",
+      "mac": "cmd+d",
+      "when": "config.ideagittool.intellijShortcuts && (filesExplorerFocus || focusedView == ideagittool.commit)"
     },
     {
       "command": "ideagittool.unshelve",

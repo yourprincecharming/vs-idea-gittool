@@ -6,6 +6,7 @@ out-test
 test/shots
 .vscode-test
 .claude
+.idea
 
 # Released packages are kept in releases/
 !releases/*.vsix
