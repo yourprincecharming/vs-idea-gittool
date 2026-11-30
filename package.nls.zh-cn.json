@@ -126,6 +126,8 @@
   "command.interactiveRebase.title": "从此处进行交互式变基…",
   "command.checkoutRevision.title": "签出修订",
   "command.diff.openSource.title": "从差异跳转到源",
+  "command.diff.nextChange.title": "下一个差异",
+  "command.diff.previousChange.title": "上一个差异",
   "config.gitPath.description": "Git 可执行文件的路径。留空则使用 PATH 中的 git。",
   "config.appearance.description": "IdeaGitTool 视图和对话框的外观。两种外观的布局和功能相同。",
   "config.appearance.enumDescriptions.0": "原生 VS Code 外观：使用当前 VS Code 主题的按钮、输入框、列表、菜单、颜色和字体，采用 IntelliJ 布局。",
